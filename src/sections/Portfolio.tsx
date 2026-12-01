@@ -59,6 +59,21 @@ export default function Portfolio() {
     void Promise.resolve().then(() => loadPortfolio());
   }, []);
 
+  
+// Automatically advance the portfolio every 15 seconds.
+useEffect(() => {
+  if (portfolio.length <= 1) return;
+
+  const intervalId = window.setInterval(() => {
+    setActiveIndex((currentIndex) => {
+      return (currentIndex + 1) % portfolio.length;
+    });
+  }, 15000);
+
+  return () => window.clearInterval(intervalId);
+}, [portfolio.length]);
+
+
   const getImageUrl = (imageUrl: string) => {
     if (!imageUrl) return "";
 
