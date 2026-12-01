@@ -59,6 +59,18 @@ export default function Portfolio() {
     void Promise.resolve().then(() => loadPortfolio());
   }, []);
 
+  // Automatically advance the portfolio every 15 seconds.
+  // The modulo keeps the carousel looping back to the first item.
+  useEffect(() => {
+    if (portfolio.length <= 1) return;
+
+    const intervalId = window.setInterval(() => {
+      setActiveIndex((currentIndex) => (currentIndex + 1) % portfolio.length);
+    }, 15000);
+
+    return () => window.clearInterval(intervalId);
+  }, [portfolio.length, activeIndex]);
+
   const getImageUrl = (imageUrl: string) => {
     if (!imageUrl) return "";
 
