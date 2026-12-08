@@ -564,6 +564,102 @@ router.get(
   }
 );
 
+// =====================================================
+// SAVE ADDITIONAL FEE - ADMIN ONLY
+// =====================================================
+
+router.patch(
+  "/:id/additional-fee",
+  authenticateToken,
+  requireAdmin,
+  async (req, res) => {
+    const { id } = req.params;
+    const {
+      additional_fee_amount: rawFee,
+      additional_fee_description: rawDescription = "",
+    } = req.body ?? {};
+
+    if (!/^\\d+$/.test(String(id)) || Number(id) <= 0) {
+      return res.status(400).json({ success: false, message: "ID booking tidak valid." });
+    }
+
+    const additionalFee = Number(rawFee);
+    const description = typeof rawDescription === "string" ? rawDescription.trim() : "";
+    if (!Number.isFinite(additionalFee) || additionalFee < 0 ||
+        Math.abs(additionalFee * 100 - Math.round(additionalFee * 100)) > 0.0001) {
+      return res.status(400).json({ success: false, message: "Biaya tambahan tidak valid." });
+    }
+    if (typeof rawDescription !== "string" || description.length > 255) {
+      return res.status(400).json({ success: false, message: "Keterangan biaya tambahan maksimal 255 karakter." });
+    }
+
+    let connection;
+    try {
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+
+      const [bookings] = await connection.query(
+        `
+        SELECT b.id, COALESCE(b.service_price_snapshot, s.price) AS service_price
+        FROM bookings b
+        INNER JOIN services s ON s.id = b.service_id
+        WHERE b.id = ?
+        LIMIT 1
+        FOR UPDATE
+        `,
+        [id]
+      );
+      if (!bookings.length) {
+        await connection.rollback();
+        return res.status(404).json({ success: false, message: "Booking tidak ditemukan." });
+      }
+
+      const [sumRows] = await connection.query(
+        "SELECT COALESCE(SUM(amount), 0) AS total_paid FROM booking_payment_transactions WHERE booking_id = ?",
+        [id]
+      );
+      const totalPaid = Number(sumRows[0]?.total_paid || 0);
+      const invoiceTotal = calculateInvoiceTotal(bookings[0].service_price, additionalFee);
+      if (invoiceTotal + 0.009 < totalPaid) {
+        await connection.rollback();
+        return res.status(400).json({
+          success: false,
+          message: "Total tagihan tidak boleh lebih kecil dari pembayaran yang sudah diterima.",
+        });
+      }
+
+      const paymentSummary = calculatePaymentSummary(invoiceTotal, totalPaid);
+      await connection.query(
+        `
+        UPDATE bookings
+        SET additional_fee_amount = ?, additional_fee_description = ?, payment_status = ?
+        WHERE id = ?
+        `,
+        [additionalFee, description || null, paymentSummary.paymentStatus, id]
+      );
+
+      await connection.commit();
+      return res.json({
+        success: true,
+        message: "Biaya tambahan berhasil disimpan.",
+        data: {
+          invoice_total: invoiceTotal,
+          total_paid: paymentSummary.totalPaid,
+          remaining_amount: paymentSummary.remainingAmount,
+          additional_fee_amount: additionalFee,
+          additional_fee_description: description,
+        },
+      });
+    } catch (error) {
+      if (connection) await connection.rollback();
+      console.error("Save additional fee error:", error);
+      return res.status(500).json({ success: false, message: "Gagal menyimpan biaya tambahan." });
+    } finally {
+      if (connection) connection.release();
+    }
+  }
+);
+
 router.post(
   "/:id/payment-transactions",
   authenticateToken,
