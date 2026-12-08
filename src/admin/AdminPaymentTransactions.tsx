@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./AdminPaymentTransactions.css";
 
 type TransactionType = "dp" | "installment" | "final" | "legacy";
@@ -68,6 +68,10 @@ export default function AdminPaymentTransactions({ bookingId, onSaved }: Props) 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [feeSaveStatus, setFeeSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const lastFeeSignature = useRef<string | null>(null);
+  const feeSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feeSaveController = useRef<AbortController | null>(null);
 
   const loadTransactions = useCallback(async () => {
     const token = sessionStorage.getItem("wureyes_token");
@@ -113,6 +117,93 @@ export default function AdminPaymentTransactions({ bookingId, onSaved }: Props) 
       });
     return () => { active = false; };
   }, [loadTransactions]);
+
+  // Save invoice adjustments independently from payment transactions.
+  useEffect(() => {
+    if (loading || !summary) return;
+
+    const signature = JSON.stringify([additionalFee, additionalFeeDescription]);
+    if (lastFeeSignature.current === null) {
+      lastFeeSignature.current = signature;
+      return;
+    }
+    if (lastFeeSignature.current === signature) return;
+
+    if (feeSaveTimer.current) clearTimeout(feeSaveTimer.current);
+    feeSaveController.current?.abort();
+
+    feeSaveTimer.current = setTimeout(async () => {
+      const token = sessionStorage.getItem("wureyes_token");
+      if (!token) {
+        setFeeSaveStatus("error");
+        setError("Sesi admin berakhir. Silakan login kembali.");
+        return;
+      }
+
+      const feeAmount = Number(additionalFee || 0);
+      if (!Number.isFinite(feeAmount) || feeAmount < 0) {
+        setFeeSaveStatus("error");
+        setError("Biaya tambahan harus berupa angka nol atau lebih.");
+        return;
+      }
+
+      const controller = new AbortController();
+      feeSaveController.current = controller;
+      setFeeSaveStatus("saving");
+      setError("");
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/bookings/${bookingId}/additional-fee`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              additional_fee_amount: feeAmount,
+              additional_fee_description: additionalFeeDescription,
+            }),
+            signal: controller.signal,
+          }
+        );
+        const result = await response.json();
+        if (response.status === 401) {
+          sessionStorage.removeItem("wureyes_token");
+          sessionStorage.removeItem("wureyes_user");
+          window.location.assign("/admin/login");
+          return;
+        }
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Gagal menyimpan biaya tambahan.");
+        }
+
+        lastFeeSignature.current = signature;
+        setSummary((current) => current ? {
+          ...current,
+          invoice_total: result.data.invoice_total,
+          remaining_amount: result.data.remaining_amount,
+          additional_fee_amount: result.data.additional_fee_amount,
+          additional_fee_description: result.data.additional_fee_description,
+        } : current);
+        setFeeSaveStatus("saved");
+      } catch (reason) {
+        if (reason instanceof Error && reason.name === "AbortError") return;
+        setFeeSaveStatus("error");
+        setError(reason instanceof Error ? reason.message : "Gagal menyimpan biaya tambahan.");
+      }
+    }, 800);
+
+    return () => {
+      if (feeSaveTimer.current) clearTimeout(feeSaveTimer.current);
+    };
+  }, [additionalFee, additionalFeeDescription, bookingId, loading, summary]);
+
+  useEffect(() => () => {
+    if (feeSaveTimer.current) clearTimeout(feeSaveTimer.current);
+    feeSaveController.current?.abort();
+  }, []);
 
   async function addTransaction() {
     const token = sessionStorage.getItem("wureyes_token");
@@ -261,6 +352,7 @@ export default function AdminPaymentTransactions({ bookingId, onSaved }: Props) 
               <input type="text" maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Contoh: Transfer melalui BCA" />
             </label>
           </div>
+          <p className="payment-transactions-muted" aria-live="polite">{feeSaveStatus === "saving" ? "Menyimpan biaya tambahan..." : feeSaveStatus === "saved" ? "Biaya tambahan tersimpan otomatis." : feeSaveStatus === "error" ? "Biaya tambahan belum tersimpan." : ""}</p>
           {error && <p className="payment-transaction-error" role="alert">{error}</p>}
           <button type="button" onClick={addTransaction} disabled={saving}>
             {saving ? "Menyimpan..." : "Tambah transaksi"}
