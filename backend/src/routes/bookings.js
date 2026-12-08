@@ -579,7 +579,7 @@ router.patch(
       additional_fee_description: rawDescription = "",
     } = req.body ?? {};
 
-    if (!/^\\d+$/.test(String(id)) || Number(id) <= 0) {
+    if (!/^\d+$/.test(String(id)) || Number(id) <= 0) {
       return res.status(400).json({ success: false, message: "ID booking tidak valid." });
     }
 
