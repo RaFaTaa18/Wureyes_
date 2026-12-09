@@ -24,8 +24,8 @@ const stages = [
   ["booking_confirmed", "Booking dikonfirmasi"],
   ["preparation", "Persiapan"],
   ["shooting", "Sesi berlangsung"],
-  ["editing", "Proses editing"],
   ["photo_selection", "Pemilihan foto"],
+  ["editing", "Proses editing"],
   ["revision", "Revisi"],
   ["final_delivery", "Hasil akhir dikirim"],
 ];
