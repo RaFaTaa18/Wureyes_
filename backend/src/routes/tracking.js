@@ -17,8 +17,8 @@ const STAGES = [
   "booking_confirmed",
   "preparation",
   "shooting",
-  "editing",
   "photo_selection",
+  "editing",
   "revision",
   "final_delivery",
 ];
