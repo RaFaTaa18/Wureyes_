@@ -65,7 +65,7 @@ const handleSubmit = async (
   ].join("\n");
 
   const whatsappURL =
-    `https://wa.me/6282183378241?text=${encodeURIComponent(
+    `https://wa.me/6285121622503?text=${encodeURIComponent(
       whatsappMessage
     )}`;
 
