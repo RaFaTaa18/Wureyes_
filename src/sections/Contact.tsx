@@ -151,8 +151,8 @@ const handleSubmit = async (
           <div className="contact-details" data-cinematic-stagger>
             <div>
               <span>EMAIL</span>
-              <a href="mailto:rafatacraft@gmail.com">
-                rafatacraft@gmail.com
+              <a href="mailto:withureyes25@gmail.com">
+                withureyes25@gmail.com
               </a>
             </div>
 
