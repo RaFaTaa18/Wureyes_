@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /select/
+Disallow: /track/
+
+Sitemap: https://wureyes.link/sitemap.xml
